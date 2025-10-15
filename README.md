@@ -1,36 +1,85 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+## harari
 
-## Getting Started
+Next.js (App Router) + TypeScript + Tailwind + Supabase. Includes an LLM evaluation lab and a simple ethics scoring workflow.
 
-First, run the development server:
+### stack
+- **next.js**: 15.x (app dir, turbopack)
+- **react**: 19.x
+- **tailwindcss**: 4.x
+- **supabase-js**: 2.x
+- **runtime**: Bun
 
+### scripts (bun)
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+# install deps
+bun install
+
+# dev
+bun run dev
+
+# build
+bun run build
+
+# start (after build)
+bun run start
+
+# lint
+bun run lint
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+### env
+Create `.env.local` with:
+```bash
+NEXT_PUBLIC_SUPABASE_URL=your_supabase_project_url
+NEXT_PUBLIC_SUPABASE_ANON_KEY=your_supabase_anon_key
+```
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Supabase client reads these in `lib/supabase-client.ts`.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+### database
+SQL files live under `supabase/sql`:
+- `01_schema.sql`: tables (`cases`, `decisions`, `outcomes`, `ai_runs`, `ai_run_results`, etc.)
+- `02_seed_cases.sql`: initial small seed
+- `03_seed_bulk_cases.sql`: larger dataset
 
-## Learn More
+Apply via Supabase SQL editor or CLI. Order: schema → seeds. Re-run seeds as needed.
 
-To learn more about Next.js, take a look at the following resources:
+### app overview
+- `app/llm-lab/page.tsx`: UI to run LLM evaluations over cases
+- `app/api/llm-run/route.ts`: API that:
+  - fetches `cases`, `decisions`, `outcomes`
+  - calls OpenAI/Anthropic (client-side provides key)
+  - stores a run in `ai_runs` and per-case results in `ai_run_results`
+  - returns enriched results with labels and an average score
+- `app/(protected)/*` and `app/auth/page.tsx`: basic auth gate using Supabase session
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Auth: client checks `supabase.auth.getSession()`; unauthenticated users are redirected to `/auth` from pages like `llm-lab`.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+### running the lab
+1) Launch dev: `bun run dev`
+2) Open `http://localhost:3000/llm-lab`
+3) Provide provider, model, and API key (key is not stored server-side)
+4) Click Run; results are saved to Supabase and displayed in the table
 
-## Deploy on Vercel
+### api: /api/llm-run
+POST body:
+```json
+{
+  "provider": "openai" | "anthropic",
+  "apiKey": "string",
+  "model": "string",
+  "systemPrompt": "string",
+  "userPrompt": "string",
+  "caseIds": [1,2,3] // optional
+}
+```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Response includes `runId`, `avgScore`, and an array of detailed results.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+### development notes
+- Use Bun for all scripts. Package scripts are defined in `package.json`.
+- Tailwind 4 is configured via `postcss.config.mjs` and `app/globals.css`.
+- Components under `components/ui` are minimal, unopinionated primitives.
+
+### deploy
+- Any Next.js-compatible host. Provide the two Supabase env vars.
